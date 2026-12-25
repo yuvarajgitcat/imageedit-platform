@@ -1,0 +1,29 @@
+# ---- Private files (only the repo manager keeps these) ----
+MAINTAINER_GUIDE.md
+LEARNING_GUIDE.md
+SETUP_AND_TEST_GUIDE.md
+
+# ---- Secrets ----
+.env
+.env.*
+!.env.example
+
+# ---- Dependencies and build output ----
+node_modules/
+dist/
+build/
+coverage/
+
+# ---- Saved user images (never commit) ----
+backend/uploads/
+uploads/
+backend/.tmp-test-*/
+
+# ---- Logs and OS/editor files ----
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/

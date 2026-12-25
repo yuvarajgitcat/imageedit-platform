@@ -1,0 +1,246 @@
+### ============================================================
+### Try the API from VS Code (extension: "REST Client" by Huachao Mao)
+### Click "Send Request" above any line that starts with GET/POST/PATCH/DELETE.
+### Run them from top to bottom the first time. Later requests reuse
+### values from earlier ones (token, project id) through "# @name".
+### Start the server first:  npm run dev
+### ============================================================
+
+@base = http://localhost:8000/api/v1
+
+### 1. Is the server alive?
+GET {{base}}/healthcheck
+
+### 2. Register (needs: valid fields + consent true)
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Test User",
+  "username": "test_user",
+  "email": "test@example.com",
+  "password": "abc12345",
+  "consent": true
+}
+
+### 3. Login (saves token for the next requests)
+# @name login
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{
+  "identifier": "test_user",
+  "password": "abc12345"
+}
+
+### 4. Who am I?
+GET {{base}}/users/me
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+
+### 5. Settings (defaults), then change them
+GET {{base}}/users/me/settings
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+
+###
+PATCH {{base}}/users/me/settings
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+Content-Type: application/json
+
+{ "theme": "high-contrast", "fontSize": 20, "reducedMotion": true }
+
+### 6. Save a project (a 1x1 PNG image as text)
+# @name createProject
+POST {{base}}/projects
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+Content-Type: application/json
+
+{
+  "name": "My first project",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "width": 1,
+  "height": 1,
+  "editState": { "brightness": 10 }
+}
+
+### 7. List projects (search with ?q=first)
+GET {{base}}/projects?page=1&limit=10
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+
+### 8. Open one project
+GET {{base}}/projects/{{createProject.response.body.$.data._id}}
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+
+### 9. Download its image
+GET {{base}}/projects/{{createProject.response.body.$.data._id}}/image
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+
+### 10. Rename it
+PATCH {{base}}/projects/{{createProject.response.body.$.data._id}}
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+Content-Type: application/json
+
+{ "name": "Renamed project" }
+
+### 11. Add edit steps, then read them
+POST {{base}}/projects/{{createProject.response.body.$.data._id}}/history
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+Content-Type: application/json
+
+{ "tool": "blur", "params": { "radius": 3 } }
+
+###
+GET {{base}}/projects/{{createProject.response.body.$.data._id}}/history
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+
+### 12. Presets
+POST {{base}}/presets
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+Content-Type: application/json
+
+{ "name": "Warm look", "values": { "temperature": 20, "saturation": 10 } }
+
+###
+GET {{base}}/presets
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+
+### 13. Count usage (feeds the admin dashboard)
+POST {{base}}/usage
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+Content-Type: application/json
+
+{ "tool": "blur" }
+
+###
+POST {{base}}/usage/image-processed
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+Content-Type: application/json
+
+{}
+
+### 14. Contact form (public)
+POST {{base}}/feedback
+Content-Type: application/json
+
+{ "name": "Visitor", "email": "visitor@example.com", "message": "Nice tool, please add more filters." }
+
+### 15. Admin login (values from ADMIN_* in your .env)
+# @name adminLogin
+POST {{base}}/auth/admin/login
+Content-Type: application/json
+
+{ "identifier": "admin", "password": "ChangeMe123" }
+
+###
+GET {{base}}/admin/stats
+Authorization: Bearer {{adminLogin.response.body.$.data.accessToken}}
+
+###
+GET {{base}}/admin/users?page=1&limit=10
+Authorization: Bearer {{adminLogin.response.body.$.data.accessToken}}
+
+###
+GET {{base}}/admin/feedback
+Authorization: Bearer {{adminLogin.response.body.$.data.accessToken}}
+
+### ============================================================
+### BREAK-IT REQUESTS: each one should be REFUSED. That is a pass.
+### ============================================================
+
+### B1. Not logged in -> expect 401
+GET {{base}}/users/me
+
+### B2. Normal user opens admin route -> expect 403
+GET {{base}}/admin/stats
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+
+### B3. Injection attempt in login -> expect 400
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "identifier": { "$gt": "" }, "password": { "$gt": "" } }
+
+### B4. Text pretending to be a PNG -> expect 415
+POST {{base}}/projects
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+Content-Type: application/json
+
+{ "name": "Fake", "image": "data:image/png;base64,SGVsbG8gd29ybGQ=" }
+
+### B5. GIF is not allowed -> expect 415
+POST {{base}}/projects
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+Content-Type: application/json
+
+{ "name": "Gif", "image": "data:image/gif;base64,R0lGODlhAQABAAAAACw=" }
+
+### B6. Try to register as admin: role is ignored, user is created as "user"
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "fullName": "Sneaky", "username": "sneaky", "email": "sneaky@example.com", "password": "abc12345", "consent": true, "role": "admin" }
+
+### B7. Same email again -> expect 409
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "fullName": "Test User", "username": "another_name", "email": "test@example.com", "password": "abc12345", "consent": true }
+
+### B8. Broken id -> expect 400
+GET {{base}}/projects/123
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+
+### B9. Unknown tool name -> expect 400
+POST {{base}}/usage
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+Content-Type: application/json
+
+{ "tool": "teleport" }
+
+### B10. Unknown URL -> expect 404
+GET {{base}}/nothing-here
+
+### ============================================================
+### SESSION AND CLEAN-UP REQUESTS
+### ============================================================
+
+### S1. Refresh the login (the old refresh token then stops working)
+# @name refresh
+POST {{base}}/auth/refresh-token
+Content-Type: application/json
+
+{ "refreshToken": "{{login.response.body.$.data.refreshToken}}" }
+
+### S2. Send S1 a SECOND time with the same old token -> expect 401 (reuse detected)
+POST {{base}}/auth/refresh-token
+Content-Type: application/json
+
+{ "refreshToken": "{{login.response.body.$.data.refreshToken}}" }
+
+### S3. Change password (you will have to log in again afterwards)
+POST {{base}}/auth/change-password
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+Content-Type: application/json
+
+{ "oldPassword": "abc12345", "newPassword": "xyz98765" }
+
+### S4. Logout
+POST {{base}}/auth/logout
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+
+### S5. Delete one project (file + history + record)
+DELETE {{base}}/projects/{{createProject.response.body.$.data._id}}
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+
+### S6. Delete all my saved images (keeps the account)
+DELETE {{base}}/users/me/images
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+Content-Type: application/json
+
+{ "password": "abc12345" }
+
+### S7. DELETE MY ACCOUNT AND ALL DATA (cannot be undone)
+DELETE {{base}}/users/me
+Authorization: Bearer {{login.response.body.$.data.accessToken}}
+Content-Type: application/json
+
+{ "password": "abc12345" }

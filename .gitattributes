@@ -1,0 +1,5 @@
+# Stops "LF will be replaced by CRLF" noise and fake conflicts between Windows and others
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
